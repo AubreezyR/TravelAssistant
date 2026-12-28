@@ -3,7 +3,7 @@ from httpx import Response
 from .base import LLMProvider
 from .schemas import LLMResponse,ToolCall
 from uuid import uuid4
-import asyncio
+from ..agent.tool_registry import ToolDefinition
 
 timeout = httpx.Timeout(
     connect=10.0,
@@ -14,6 +14,21 @@ timeout = httpx.Timeout(
 
 
 class OllamaProvider(LLMProvider):
+
+    def format_tools(self,tools:list[ToolDefinition]):
+        formated_tools =[]
+        for tool in tools:
+            ftool ={
+                "type":"function",
+                "function":{
+                    "name":tool.name,
+                    "description":tool.description,
+                    "parameters":tool.parameters
+                }
+            }
+            formated_tools.append(ftool)
+
+        return formated_tools
 
     def parse_response(self,response:Response) -> LLMResponse:
         response_json = response.json()
@@ -36,6 +51,7 @@ class OllamaProvider(LLMProvider):
     async def generate_response(
             self,system_prompt,
             messages,
+            tools: list[ToolDefinition] | None = None,
             response_schema = None
     ) -> LLMResponse:
         ollama_messages = [
@@ -55,6 +71,9 @@ class OllamaProvider(LLMProvider):
         if response_schema:
             payload["format"] = response_schema.model_json_schema()
 
+        if tools:
+            payload["tools"] = self.format_tools(tools)
+
         async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 url="http://localhost:11434/api/chat",
@@ -66,30 +85,54 @@ class OllamaProvider(LLMProvider):
        
         return self.parse_response(response=response)
 
-    
-async def main():
+
+def main():
     provider = OllamaProvider()
 
-    response = await provider.generate_response(
-        system_prompt="You are a helpful assistant.",
-        messages=[
-            {
-                "role": "user",
-                "content": "Hello! How are you?"
-            }
-        ]
+    # Create two sample tool definitions
+    weather_tool = ToolDefinition(
+        name="search_weather",
+        description="Retrieve weather information for a city.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "city": {"type": "string"}
+            },
+            "required": ["city"]
+        },
+        function=lambda city: f"Weather for {city}"
     )
 
-    print("\n--- LLM Response ---")
-    print(response)
+    destination_tool = ToolDefinition(
+        name="search_destinations",
+        description="Find travel destinations.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "country": {"type": "string"}
+            },
+            "required": ["country"]
+        },
+        function=lambda country: f"Destinations in {country}"
+    )
 
-    assert response.response_context is not None
-    assert isinstance(response.response_context, str)
-    assert response.tool_calls == []
-    assert response.finish_reason == "stop"
+    # Format tools for Ollama
+    formatted_tools = provider.format_tools([
+        weather_tool,
+        destination_tool
+    ])
+
+    print("\n--- Formatted Tools ---")
+    print(formatted_tools)
+
+    # Verify output
+    assert len(formatted_tools) == 2
+    assert formatted_tools[0]["type"] == "function"
+    assert formatted_tools[0]["function"]["name"] == "search_weather"
+    assert formatted_tools[1]["function"]["name"] == "search_destinations"
 
     print("\nAll tests passed!")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
