@@ -4,7 +4,7 @@ from typing import Callable
 class ToolDefinition(BaseModel):
     name: str
     description: str
-    parameters: dict
+    args_schema: type[BaseModel]
     function: Callable
 
 class ToolRegistry:
@@ -23,13 +23,3 @@ class ToolRegistry:
 
     def get_all_tool(self):
         return list(self._tools.values())
-
-weather_tool = ToolDefinition(
-    name="search_weather",
-    description="Search weather for a city",
-    parameters={"type": "object"},
-    function=lambda city: f"Weather for {city}"
-)
-
-registry = ToolRegistry()
-registry.register_tool(weather_tool)

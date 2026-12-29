@@ -23,7 +23,7 @@ class OllamaProvider(LLMProvider):
                 "function":{
                     "name":tool.name,
                     "description":tool.description,
-                    "parameters":tool.parameters
+                    "parameters":tool.args_schema.model_json_schema()
                 }
             }
             formated_tools.append(ftool)
